@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking Ruangan - Fakultas Hukum Unisba</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- FullCalendar CSS & JS -->
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+  
+  <!-- Supabase JS Client Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <style>
+    .fc-event { cursor: pointer; border: none !important; padding: 2px 4px; }
+    .fc-daygrid-event {
+      white-space: normal !important;
+    }
+    .fc-daygrid-event .fc-event-main,
+    .fc-daygrid-event .fc-event-main-frame,
+    .fc-daygrid-event .fc-event-title-container {
+      min-width: 0;
+    }
+    .fc-daygrid-event .fc-event-title,
+    .fc-timegrid-event .fc-event-title {
+      overflow-wrap: anywhere;
+      white-space: normal;
+      word-break: break-word;
+    }
+    .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 700; color: #374151; }
+    .calendar-event-tooltip {
+      position: fixed;
+      z-index: 100;
+      width: min(20rem, calc(100vw - 2rem));
+      padding: 1rem;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.875rem;
+      background: #fff;
+      box-shadow: 0 16px 40px rgb(15 23 42 / 18%);
+      pointer-events: none;
+    }
+    .event-detail-panel {
+      animation: event-detail-enter 180ms ease-out;
+    }
+    @keyframes event-detail-enter {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .event-detail-panel { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans min-h-screen text-gray-800">
+
+  <!-- ================= SECTION 1: HALAMAN LOGIN ================= -->
+  <div id="authSection" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+    <div class="relative bg-white rounded-xl shadow-2xl max-w-md w-full p-8 space-y-6">
+      <div class="text-center">
+        <h2 class="text-2xl font-bold text-gray-800">Booking Ruangan</h2>
+        <p class="text-sm text-blue-600 font-semibold mt-1">Fakultas Hukum Unisba</p>
+        <p class="text-xs text-gray-400 mt-0.5">Login untuk melanjutkan booking</p>
+      </div>
+
+      <button type="button" onclick="toggleAuthModal(false)" class="absolute right-4 top-4 text-gray-400 hover:text-gray-600 text-xl" aria-label="Tutup">&times;</button>
+
+      <!-- Form Login -->
+      <form id="authForm" onsubmit="handleAuth(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Email</label>
+          <input type="email" id="authEmail" required placeholder="nama@unisba.ac.id" 
+                 class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Password</label>
+          <input type="password" id="authPassword" required placeholder="••••••••" 
+                 class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <button type="submit" id="authSubmitBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition text-sm shadow-sm">
+          Masuk ke Aplikasi
+        </button>
+      </form>
+      <div id="authError" class="text-red-500 text-xs text-center hidden"></div>
+    </div>
+  </div>
+
+
+  <!-- ================= SECTION 2: APLIKASI UTAMA ================= -->
+  <div id="appSection" class="min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-blue-600 text-white py-5 shadow-md">
+      <div class="container mx-auto px-4 flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <h1 class="text-2xl font-bold">Booking Ruangan</h1>
+          <p class="text-blue-100 text-xs mt-0.5" id="userSessionEmail">Fakultas Hukum Unisba</p>
+        </div>
+        
+        <div class="flex items-center gap-3">
+          <button onclick="handleBookingClick()" class="bg-white text-blue-600 px-4 py-2 rounded-lg font-semibold hover:bg-blue-50 transition shadow-sm text-sm">
+            + Buat Booking
+          </button>
+          <button onclick="handleAgendaClick()" class="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-lg font-semibold transition shadow-sm text-sm">
+            + Tambah Agenda
+          </button>
+          <button id="loginButton" onclick="showAuth()" class="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-lg font-medium transition text-sm">
+            Login
+          </button>
+          <button id="logoutButton" onclick="handleLogout()" class="hidden bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-lg font-medium transition text-xs">
+            Keluar (Logout)
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1">
+      <!-- Sidebar Legenda -->
+      <div class="lg:col-span-1 space-y-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+          <h2 class="text-base font-bold text-gray-700 mb-3">Keterangan</h2>
+          <div class="space-y-2.5 text-sm" id="roomLegend"></div>
+        </div>
+
+        <div class="bg-blue-50 p-4 rounded-xl border border-blue-200 text-xs text-blue-800 leading-relaxed">
+          ℹ️ <strong>Note:</strong><br/>
+          • Hanya akun terdaftar yang dapat membuat booking dan agenda kegiatan<br/>
+          • Pengguna hanya dapat membatalkan/menghapus booking yang dibuat oleh akunnya sendiri.
+        </div>
+      </div>
+
+      <!-- Kalender -->
+      <div class="lg:col-span-3">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+          <div id="calendar"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Form Booking -->
+  <div id="bookingModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 relative">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-gray-800">Formulir Booking Ruangan</h3>
+        <button onclick="toggleModal(false)" class="text-gray-400 hover:text-gray-600 font-bold text-xl">&times;</button>
+      </div>
+
+      <form id="bookingForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nama Pemesan / Keperluan</label>
+          <input type="text" id="userName" required placeholder="Contoh: Rapat BPM FH / Kunjungan Perpustakaan" 
+                 class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Pilih Ruangan</label>
+          <select id="selectedRoom" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+            <option value="">-- Pilih Ruangan --</option>
+            <option value="Ruang BPM FH">Ruang BPM FH</option>
+            <option value="Ruang Perpustakaan FH">Ruang Perpustakaan FH</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Tanggal</label>
+          <input type="date" id="bookingDate" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Jam Mulai</label>
+            <input type="text" id="startTime" required pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM, contoh 14:30" title="Masukkan waktu 24 jam dengan format HH:MM" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Jam Selesai</label>
+            <input type="text" id="endTime" required pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM, contoh 16:00" title="Masukkan waktu 24 jam dengan format HH:MM" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 mt-6">
+          <button type="button" onclick="toggleModal(false)" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg">Batal</button>
+          <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm">Simpan Booking</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Form Agenda -->
+  <div id="agendaModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 relative">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-gray-800">Formulir Tambah Agenda</h3>
+        <button type="button" onclick="toggleAgendaModal(false)" class="text-gray-400 hover:text-gray-600 font-bold text-xl" aria-label="Tutup">&times;</button>
+      </div>
+
+      <form id="agendaForm" class="space-y-4">
+        <div>
+          <label for="agendaDate" class="block text-xs font-semibold text-gray-600 uppercase mb-1">Tanggal</label>
+          <input type="date" id="agendaDate" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div>
+          <label for="agendaTime" class="block text-xs font-semibold text-gray-600 uppercase mb-1">Waktu</label>
+          <input type="text" id="agendaTime" required pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM, contoh 14:30" title="Masukkan waktu 24 jam dengan format HH:MM" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div>
+          <label for="agendaPlace" class="block text-xs font-semibold text-gray-600 uppercase mb-1">Tempat</label>
+          <input type="text" id="agendaPlace" required maxlength="200" placeholder="Contoh: Aula Fakultas Hukum" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm">
+        </div>
+
+        <div>
+          <label for="agendaDescription" class="block text-xs font-semibold text-gray-600 uppercase mb-1">Deskripsi Kegiatan</label>
+          <textarea id="agendaDescription" required maxlength="1000" rows="3" placeholder="Tuliskan deskripsi kegiatan" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 mt-6">
+          <button type="button" onclick="toggleAgendaModal(false)" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg">Batal</button>
+          <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm">Simpan Agenda</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Detail Booking dan Agenda -->
+  <div id="eventDetailModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" aria-hidden="true">
+    <div class="event-detail-panel max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="eventDetailTitle">
+      <div id="eventDetailHeader" class="relative overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 px-6 pb-7 pt-6 text-white">
+        <div class="absolute -right-8 -top-10 h-40 w-40 rounded-full bg-white/10"></div>
+        <div class="relative flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <span id="eventDetailBadge" class="inline-flex rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">Booking Ruangan</span>
+            <h2 id="eventDetailTitle" class="mt-3 text-xl font-bold">Detail Booking</h2>
+            <p id="eventDetailSubtitle" class="mt-1 break-words text-sm text-white/80"></p>
+          </div>
+          <button type="button" onclick="closeEventDetailModal()" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-xl text-white transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/80" aria-label="Tutup detail">&times;</button>
+        </div>
+      </div>
+
+      <div class="space-y-3 p-5 sm:p-6">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Tanggal</p>
+            <p id="eventDetailDate" class="mt-1.5 break-words text-sm font-bold text-slate-800"></p>
+          </div>
+          <div class="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Waktu</p>
+            <p id="eventDetailTime" class="mt-1.5 break-words text-sm font-bold text-slate-800"></p>
+          </div>
+          <div class="col-span-2 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+            <p id="eventDetailLocationLabel" class="text-[11px] font-semibold uppercase tracking-wide text-blue-500">Ruangan</p>
+            <p id="eventDetailLocation" class="mt-1.5 break-words text-sm font-bold text-slate-800"></p>
+          </div>
+          <div class="col-span-2 rounded-2xl border border-slate-100 bg-white p-4">
+            <p id="eventDetailDescriptionLabel" class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Pemesan / Keperluan</p>
+            <p id="eventDetailDescription" class="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700"></p>
+          </div>
+        </div>
+
+        <p id="eventDetailAccessNote" class="rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-500"></p>
+        <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+          <button type="button" onclick="closeEventDetailModal()" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Tutup</button>
+          <button id="deleteEventButton" type="button" onclick="deleteSelectedEvent()" class="hidden rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700">Hapus Booking</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Script Integrasi Supabase & Kalender -->
+  <script>
+    const SUPABASE_URL = 'https://czvmsefyndmvullpxlnc.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_13eeHOOAHGYFFKgubp4o9g_5EBhJhv2';
+
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+    let calendar;
+    let selectedEvent = null;
+    let previousFocus = null;
+    let openAgendaAfterLogin = false;
+
+    const roomConfig = {
+      "Ruang BPM FH": { color: "#10B981", bgClass: "bg-emerald-500"},
+      "Ruang Perpustakaan FH": { color: "#6366F1", bgClass: "bg-indigo-500" }
+    };
+
+    // Cek Status Sesi Saat Halaman Dimuat
+    document.addEventListener('DOMContentLoaded', async function() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      currentUser = session?.user || null;
+      renderLegend();
+      showApp();
+    });
+
+    // Handle Proses Login
+    async function handleAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('authEmail').value;
+      const password = document.getElementById('authPassword').value;
+      const errorDiv = document.getElementById('authError');
+      errorDiv.classList.add('hidden');
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        errorDiv.innerText = "⚠️ Email atau Password salah!";
+        errorDiv.classList.remove('hidden');
+        return;
+      }
+
+      currentUser = data.user;
+      const shouldOpenAgenda = openAgendaAfterLogin;
+      showApp();
+      toggleAuthModal(false);
+      if (shouldOpenAgenda) toggleAgendaModal(true);
+      else toggleModal(true);
+      openAgendaAfterLogin = false;
+    }
+
+    // Handle Logout
+    async function handleLogout() {
+      await supabaseClient.auth.signOut();
+      currentUser = null;
+      showApp();
+    }
+
+    function showAuth() {
+      const authSection = document.getElementById('authSection');
+      authSection.classList.remove('hidden');
+      authSection.classList.add('flex');
+    }
+
+    function toggleAuthModal(show) {
+      const authSection = document.getElementById('authSection');
+      if (show) authSection.classList.remove('hidden'), authSection.classList.add('flex');
+      else {
+        authSection.classList.add('hidden');
+        authSection.classList.remove('flex');
+        openAgendaAfterLogin = false;
+      }
+    }
+
+    function showApp() {
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('userSessionEmail').innerText = currentUser
+        ? `Fakultas Hukum Unisba • ${currentUser.email}`
+        : 'Fakultas Hukum Unisba • Pengunjung';
+      document.getElementById('loginButton').classList.toggle('hidden', Boolean(currentUser));
+      document.getElementById('logoutButton').classList.toggle('hidden', !currentUser);
+      if (!calendar) initCalendar();
+      else calendar.refetchEvents();
+    }
+
+    function handleBookingClick() {
+      if (!currentUser) {
+        openAgendaAfterLogin = false;
+        showAuth();
+        return;
+      }
+      toggleModal(true);
+    }
+
+    function handleAgendaClick() {
+      if (!currentUser) {
+        openAgendaAfterLogin = true;
+        showAuth();
+        return;
+      }
+      toggleAgendaModal(true);
+    }
+
+    function renderLegend() {
+      const container = document.getElementById('roomLegend');
+      container.innerHTML = Object.keys(roomConfig).map(room => `
+        <div class="flex items-center justify-between p-2 rounded-lg border border-gray-100 bg-gray-50">
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full ${roomConfig[room].bgClass}"></span>
+            <span class="font-medium text-gray-700">${room}</span>
+          </div>
+        </div>
+      `).join('') + `
+        <div class="flex items-center justify-between p-2 rounded-lg border border-gray-100 bg-gray-50">
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span>
+            <span class="font-medium text-gray-700">Agenda / Ruangan Lainnya</span>
+          </div>
+        </div>
+      `;
+    }
+
+    async function initCalendar() {
+      const calendarEl = document.getElementById('calendar');
+      
+      calendar = new FullCalendar.Calendar(calendarEl, {
+        initialView: 'dayGridMonth',
+        eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+        slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+        headerToolbar: {
+          left: 'prev,next today',
+          center: 'title',
+          right: 'dayGridMonth,timeGridWeek,timeGridDay'
+        },
+        locale: 'id',
+        events: async function(fetchInfo, successCallback, failureCallback) {
+          const [
+            { data: bookings, error: bookingError },
+            { data: agendas, error: agendaError }
+          ] = await Promise.all([
+            supabaseClient.from('bookings').select('*'),
+            supabaseClient.from('agendas').select('id, user_id, date, time, place, description')
+          ]);
+          if (bookingError || agendaError) {
+            failureCallback(bookingError || agendaError);
+            return;
+          }
+          const bookingEvents = (bookings || []).map(b => ({
+            id: b.id,
+            title: b.room,
+            start: `${b.date}T${b.start_time}`,
+            end: `${b.date}T${b.end_time}`,
+            backgroundColor: roomConfig[b.room]?.color || '#3B82F6',
+            extendedProps: { type: 'booking', recordId: b.id, userId: b.user_id, name: b.name, room: b.room, date: b.date, time: `${b.start_time.slice(0, 5)} - ${b.end_time.slice(0, 5)}` }
+          }));
+          const agendaEvents = (agendas || []).map(agenda => ({
+            id: `agenda-${agenda.id}`,
+            title: 'Agenda',
+            start: `${agenda.date}T${agenda.time}`,
+            backgroundColor: '#F59E0B',
+            extendedProps: {
+              type: 'agenda',
+              recordId: agenda.id,
+              userId: agenda.user_id,
+              date: agenda.date,
+              time: agenda.time.slice(0, 5),
+              place: agenda.place,
+              description: agenda.description
+            }
+          }));
+          successCallback([...bookingEvents, ...agendaEvents]);
+        },
+        eventClick: function(info) {
+          hideEventTooltip();
+          showEventDetail(info.event);
+        },
+        eventMouseEnter: function(info) {
+          showEventTooltip(info.event, info.el);
+        },
+        eventMouseLeave: function() {
+          hideEventTooltip();
+        }
+      });
+      calendar.render();
+    }
+
+    function showEventTooltip(event, target) {
+      hideEventTooltip();
+
+      const props = event.extendedProps;
+      const isAgenda = props.type === 'agenda';
+      const tooltip = document.createElement('div');
+      tooltip.className = 'calendar-event-tooltip';
+      tooltip.setAttribute('role', 'tooltip');
+
+      const heading = document.createElement('div');
+      heading.className = 'flex items-start gap-3 mb-3';
+
+      const icon = document.createElement('span');
+      icon.className = `flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg ${isAgenda ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`;
+      icon.textContent = isAgenda ? 'A' : 'B';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'min-w-0';
+      const title = document.createElement('p');
+      title.className = 'text-sm font-bold text-gray-800';
+      title.textContent = isAgenda ? 'Detail Agenda' : 'Detail Booking';
+      const subtitle = document.createElement('p');
+      subtitle.className = 'mt-0.5 break-words text-xs text-gray-500';
+      subtitle.textContent = isAgenda ? props.description : props.name;
+      titleWrap.append(title, subtitle);
+      heading.append(icon, titleWrap);
+      tooltip.appendChild(heading);
+
+      const details = document.createElement('div');
+      details.className = 'space-y-2 border-t border-gray-100 pt-3';
+      const rows = isAgenda
+        ? [['Tanggal', props.date], ['Waktu', props.time], ['Tempat', props.place]]
+        : [['Tanggal', props.date], ['Waktu', props.time], ['Ruangan', props.room]];
+
+      rows.forEach(([label, value]) => {
+        const row = document.createElement('div');
+        row.className = 'flex gap-2 text-xs';
+        const rowLabel = document.createElement('span');
+        rowLabel.className = 'w-14 shrink-0 text-gray-400';
+        rowLabel.textContent = label;
+        const rowValue = document.createElement('span');
+        rowValue.className = 'break-words font-medium text-gray-700';
+        rowValue.textContent = value || '-';
+        row.append(rowLabel, rowValue);
+        details.appendChild(row);
+      });
+      tooltip.appendChild(details);
+      document.body.appendChild(tooltip);
+
+      const targetRect = target.getBoundingClientRect();
+      const tooltipRect = tooltip.getBoundingClientRect();
+      const left = Math.max(
+        16,
+        Math.min(targetRect.left, window.innerWidth - tooltipRect.width - 16)
+      );
+      const top = targetRect.bottom + tooltipRect.height + 12 <= window.innerHeight
+        ? targetRect.bottom + 8
+        : Math.max(16, targetRect.top - tooltipRect.height - 8);
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    }
+
+    function hideEventTooltip() {
+      document.querySelector('.calendar-event-tooltip')?.remove();
+    }
+
+    function toggleModal(show) {
+      const modal = document.getElementById('bookingModal');
+      if (show) modal.classList.remove('hidden'), modal.classList.add('flex');
+      else modal.classList.add('hidden'), modal.classList.remove('flex');
+    }
+
+    function toggleAgendaModal(show) {
+      const modal = document.getElementById('agendaModal');
+      if (show) modal.classList.remove('hidden'), modal.classList.add('flex');
+      else modal.classList.add('hidden'), modal.classList.remove('flex');
+    }
+
+    // Submit Booking (Menyimpan ID User pembuat booking)
+    document.getElementById('bookingForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      if (!currentUser) {
+        toggleModal(false);
+        showAuth();
+        return;
+      }
+
+      const name = document.getElementById('userName').value;
+      const room = document.getElementById('selectedRoom').value;
+      const date = document.getElementById('bookingDate').value;
+      const startTime = document.getElementById('startTime').value;
+      const endTime = document.getElementById('endTime').value;
+
+      const time24Pattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+      if (!time24Pattern.test(startTime) || !time24Pattern.test(endTime)) {
+        alert("⚠️ Masukkan waktu dengan format 24 jam HH:MM, contoh 14:30.");
+        return;
+      }
+
+      if (startTime >= endTime) {
+        alert("⚠️ Jam selesai harus lebih lambat dari jam mulai!");
+        return;
+      }
+
+      // Cek bentrok di Supabase
+      const { data: existing } = await supabaseClient
+        .from('bookings')
+        .select('*')
+        .eq('room', room)
+        .eq('date', date);
+
+      const isConflict = (existing || []).some(b => 
+        (startTime >= b.start_time && startTime < b.end_time) ||
+        (endTime > b.start_time && endTime <= b.end_time) ||
+        (startTime <= b.start_time && endTime >= b.end_time)
+      );
+
+      if (isConflict) {
+        alert("⚠️ Maaf, ruangan tersebut sudah terisi pada jam tersebut!");
+        return;
+      }
+
+      const { error } = await supabaseClient
+        .from('bookings')
+        .insert([{ 
+          user_id: currentUser.id, 
+          name, 
+          room, 
+          date, 
+          start_time: startTime, 
+          end_time: endTime 
+        }]);
+
+      if (error) {
+        alert('Gagal menyimpan booking: ' + error.message);
+        return;
+      }
+
+      alert('✅ Booking berhasil disimpan!');
+      toggleModal(false);
+      this.reset();
+      calendar.refetchEvents();
+    });
+
+    document.getElementById('agendaForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      if (!currentUser) {
+        toggleAgendaModal(false);
+        openAgendaAfterLogin = true;
+        showAuth();
+        return;
+      }
+
+      const date = document.getElementById('agendaDate').value;
+      const time = document.getElementById('agendaTime').value;
+      const place = document.getElementById('agendaPlace').value.trim();
+      const description = document.getElementById('agendaDescription').value.trim();
+      const { error } = await supabaseClient.from('agendas').insert([{
+        user_id: currentUser.id,
+        date,
+        time,
+        place,
+        description
+      }]);
+
+      if (error) {
+        alert('Gagal menyimpan agenda: ' + error.message);
+        return;
+      }
+
+      alert('✅ Agenda berhasil disimpan!');
+      toggleAgendaModal(false);
+      this.reset();
+      calendar.refetchEvents();
+    });
+
+    // Detail & Hapus Booking
+    function showEventDetail(event) {
+      const props = event.extendedProps;
+      const isAgenda = props.type === 'agenda';
+      const isAdmin = currentUser?.email === 'hermansyaefuloh16@gmail.com';
+      const isOwner = currentUser?.id === props.userId;
+      const canDelete = Boolean(currentUser && (isOwner || isAdmin));
+      const modal = document.getElementById('eventDetailModal');
+      const header = document.getElementById('eventDetailHeader');
+      const deleteButton = document.getElementById('deleteEventButton');
+
+      selectedEvent = event;
+      previousFocus = document.activeElement;
+      document.getElementById('eventDetailBadge').textContent = isAgenda
+        ? 'Agenda Kegiatan'
+        : 'Booking Ruangan';
+      document.getElementById('eventDetailTitle').textContent = isAgenda
+        ? 'Detail Agenda'
+        : 'Detail Booking';
+      document.getElementById('eventDetailSubtitle').textContent = isAgenda
+        ? props.place
+        : props.room;
+      document.getElementById('eventDetailDate').textContent = formatEventDate(props.date);
+      document.getElementById('eventDetailTime').textContent = props.time;
+      document.getElementById('eventDetailLocationLabel').textContent = isAgenda
+        ? 'Tempat'
+        : 'Ruangan';
+      document.getElementById('eventDetailLocation').textContent = isAgenda
+        ? props.place
+        : props.room;
+      document.getElementById('eventDetailDescriptionLabel').textContent = isAgenda
+        ? 'Deskripsi Kegiatan'
+        : 'Pemesan / Keperluan';
+      document.getElementById('eventDetailDescription').textContent = isAgenda
+        ? props.description
+        : props.name;
+      document.getElementById('eventDetailAccessNote').textContent = canDelete
+        ? isAdmin && !isOwner
+          ? `Anda memiliki akses admin dan dapat menghapus ${isAgenda ? 'agenda' : 'booking'} ini.`
+          : `Ini adalah ${isAgenda ? 'agenda' : 'booking'} Anda. Anda dapat menghapusnya jika diperlukan.`
+        : currentUser
+          ? `Anda dapat melihat detail ini, tetapi hanya pemilik ${isAgenda ? 'agenda' : 'booking'} atau admin yang dapat menghapusnya.`
+          : 'Login diperlukan untuk menghapus booking atau agenda.';
+
+      header.className = isAgenda
+        ? 'relative overflow-hidden bg-gradient-to-br from-amber-500 to-orange-600 px-6 pb-7 pt-6 text-white'
+        : 'relative overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 px-6 pb-7 pt-6 text-white';
+      deleteButton.textContent = `Hapus ${isAgenda ? 'Agenda' : 'Booking'}`;
+      deleteButton.classList.toggle('hidden', !canDelete);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('overflow-hidden');
+      modal.querySelector('[aria-label="Tutup detail"]').focus();
+    }
+
+    function formatEventDate(date) {
+      const parsedDate = new Date(`${date}T00:00:00`);
+      return Number.isNaN(parsedDate.getTime())
+        ? date
+        : parsedDate.toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          });
+    }
+
+    function closeEventDetailModal() {
+      const modal = document.getElementById('eventDetailModal');
+      const focusToRestore = previousFocus;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('overflow-hidden');
+      selectedEvent = null;
+      previousFocus = null;
+      if (focusToRestore instanceof HTMLElement && focusToRestore.isConnected) {
+        focusToRestore.focus();
+      }
+    }
+
+    document.getElementById('eventDetailModal').addEventListener('click', function(e) {
+      if (e.target === this) closeEventDetailModal();
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape' && selectedEvent) closeEventDetailModal();
+    });
+
+    async function deleteSelectedEvent() {
+      if (!selectedEvent) return;
+
+      const props = selectedEvent.extendedProps;
+      const isAgenda = props.type === 'agenda';
+      const isAdmin = currentUser?.email === 'hermansyaefuloh16@gmail.com';
+      const isOwner = currentUser?.id === props.userId;
+      if (!currentUser || (!isOwner && !isAdmin)) {
+        alert('Anda tidak memiliki izin untuk menghapus data ini.');
+        return;
+      }
+
+      const dataType = isAgenda ? 'agenda' : 'booking';
+      const confirmDelete = confirm(
+        `Apakah Anda yakin ingin menghapus ${dataType} ini? Tindakan ini tidak dapat dibatalkan.`
+      );
+      if (!confirmDelete) return;
+
+      const table = isAgenda ? 'agendas' : 'bookings';
+      const { data: deleted, error } = await supabaseClient
+        .from(table)
+        .delete()
+        .eq('id', props.recordId)
+        .select('id');
+      if (error) {
+        alert(`Gagal menghapus ${dataType}: ${error.message}`);
+        return;
+      }
+      if (!deleted?.length) {
+        alert('Tidak ada data yang dihapus. Periksa hak akses Anda.');
+        return;
+      }
+
+      selectedEvent.remove();
+      closeEventDetailModal();
+      alert(`${isAgenda ? 'Agenda' : 'Booking'} berhasil dihapus.`);
+    }
+  </script>
+</body>
+</html>
