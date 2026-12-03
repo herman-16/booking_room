@@ -406,6 +406,31 @@
           right: 'dayGridMonth,timeGridWeek,timeGridDay'
         },
         locale: 'id',
+        eventContent: function(arg) {
+          const props = arg.event.extendedProps;
+          if (props.type !== 'booking') return;
+
+          const container = document.createElement('div');
+          container.style.minWidth = '0';
+
+          const room = document.createElement('div');
+          room.style.fontWeight = '700';
+          room.style.overflowWrap = 'anywhere';
+          room.textContent = props.room;
+
+          const time = document.createElement('div');
+          time.style.fontSize = '0.75rem';
+          time.style.overflowWrap = 'anywhere';
+          time.textContent = props.time;
+
+          const name = document.createElement('div');
+          name.style.fontSize = '0.75rem';
+          name.style.overflowWrap = 'anywhere';
+          name.textContent = props.name;
+
+          container.append(room, time, name);
+          return { domNodes: [container] };
+        },
         events: async function(fetchInfo, successCallback, failureCallback) {
           const [
             { data: bookings, error: bookingError },
@@ -489,7 +514,7 @@
       details.className = 'space-y-2 border-t border-gray-100 pt-3';
       const rows = isAgenda
         ? [['Tanggal', props.date], ['Waktu', props.time], ['Tempat', props.place]]
-        : [['Tanggal', props.date], ['Waktu', props.time], ['Ruangan', props.room]];
+        : [['Tanggal', props.date], ['Waktu', props.time], ['Ruangan', props.room], ['Pemesan', props.name]];
 
       rows.forEach(([label, value]) => {
         const row = document.createElement('div');
