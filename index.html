@@ -31,6 +31,59 @@
       white-space: normal;
       word-break: break-word;
     }
+    .booking-calendar-event {
+      display: grid;
+      gap: 3px;
+      min-width: 0;
+      padding: 4px 5px;
+      border-left: 2px solid rgb(255 255 255 / 90%);
+      border-radius: 4px;
+      color: #fff;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    .calendar-event-marker {
+      display: inline-block;
+      width: 0.55rem;
+      height: 0.55rem;
+      flex: 0 0 auto;
+      border: 2px solid;
+      border-radius: 9999px;
+      background: #fff;
+      vertical-align: middle;
+    }
+    .agenda-calendar-event {
+      display: flex;
+      min-width: 0;
+      align-items: flex-start;
+      gap: 4px;
+      color: #fff;
+      overflow-wrap: anywhere;
+    }
+    .agenda-calendar-event__text {
+      min-width: 0;
+    }
+    .booking-calendar-event__room {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+    .booking-calendar-event__time {
+      width: fit-content;
+      max-width: 100%;
+      padding: 1px 4px;
+      border-radius: 9999px;
+      background: rgb(15 23 42 / 20%);
+      font-size: 0.65rem;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .booking-calendar-event__name {
+      font-size: 0.65rem;
+      font-weight: 700;
+    }
     .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 700; color: #374151; }
     .calendar-event-tooltip {
       position: fixed;
@@ -406,31 +459,6 @@
           right: 'dayGridMonth,timeGridWeek,timeGridDay'
         },
         locale: 'id',
-        eventContent: function(arg) {
-          const props = arg.event.extendedProps;
-          if (props.type !== 'booking') return;
-
-          const container = document.createElement('div');
-          container.style.minWidth = '0';
-
-          const room = document.createElement('div');
-          room.style.fontWeight = '700';
-          room.style.overflowWrap = 'anywhere';
-          room.textContent = props.room;
-
-          const time = document.createElement('div');
-          time.style.fontSize = '0.75rem';
-          time.style.overflowWrap = 'anywhere';
-          time.textContent = props.time;
-
-          const name = document.createElement('div');
-          name.style.fontSize = '0.75rem';
-          name.style.overflowWrap = 'anywhere';
-          name.textContent = props.name;
-
-          container.append(room, time, name);
-          return { domNodes: [container] };
-        },
         events: async function(fetchInfo, successCallback, failureCallback) {
           const [
             { data: bookings, error: bookingError },
@@ -467,6 +495,39 @@
             }
           }));
           successCallback([...bookingEvents, ...agendaEvents]);
+        },
+        eventContent: function(info) {
+          const marker = document.createElement('span');
+          marker.className = 'calendar-event-marker';
+          marker.style.borderColor = info.event.backgroundColor;
+
+          if (info.event.extendedProps.type === 'agenda') {
+            const content = document.createElement('div');
+            content.className = 'agenda-calendar-event';
+            const text = document.createElement('div');
+            text.className = 'agenda-calendar-event__text';
+            text.textContent = [info.timeText, info.event.title].filter(Boolean).join(' ');
+            content.append(marker, text);
+            return { domNodes: [content] };
+          }
+
+          const content = document.createElement('div');
+          content.className = 'booking-calendar-event';
+          content.style.backgroundColor = info.event.backgroundColor;
+          const room = document.createElement('div');
+          room.className = 'booking-calendar-event__room';
+          room.append(marker, document.createTextNode(` ${info.event.extendedProps.room || '-'}`));
+          content.appendChild(room);
+          [
+            ['booking-calendar-event__time', 'Waktu', info.event.extendedProps.time],
+            ['booking-calendar-event__name', 'Nama/Keperluan', info.event.extendedProps.name]
+          ].forEach(([className, label, value]) => {
+            const line = document.createElement('div');
+            line.className = className;
+            line.textContent = label ? `${label}: ${value || '-'}` : (value || '-');
+            content.appendChild(line);
+          });
+          return { domNodes: [content] };
         },
         eventClick: function(info) {
           hideEventTooltip();
@@ -514,7 +575,7 @@
       details.className = 'space-y-2 border-t border-gray-100 pt-3';
       const rows = isAgenda
         ? [['Tanggal', props.date], ['Waktu', props.time], ['Tempat', props.place]]
-        : [['Tanggal', props.date], ['Waktu', props.time], ['Ruangan', props.room], ['Pemesan', props.name]];
+        : [['Tanggal', props.date], ['Waktu', props.time], ['Ruangan', props.room]];
 
       rows.forEach(([label, value]) => {
         const row = document.createElement('div');
