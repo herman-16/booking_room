@@ -53,15 +53,40 @@
       vertical-align: middle;
     }
     .agenda-calendar-event {
-      display: flex;
+      display: grid;
       min-width: 0;
-      align-items: flex-start;
-      gap: 4px;
+      gap: 2px;
+      padding: 4px 5px;
+      border-left: 2px solid rgb(255 255 255 / 90%);
+      border-radius: 4px;
+      background: #92400e;
       color: #fff;
+      line-height: 1.25;
       overflow-wrap: anywhere;
     }
     .agenda-calendar-event__text {
       min-width: 0;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+    .agenda-calendar-event__place {
+      min-width: 0;
+      font-size: 0.65rem;
+      font-weight: 700;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    .agenda-calendar-event__description {
+      min-width: 0;
+      font-size: 0.62rem;
+      font-weight: 500;
+      opacity: 0.95;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
     }
     .booking-calendar-event__room {
       display: flex;
@@ -439,7 +464,7 @@
       `).join('') + `
         <div class="flex items-center justify-between p-2 rounded-lg border border-gray-100 bg-gray-50">
           <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#92400e]"></span>
             <span class="font-medium text-gray-700">Agenda / Ruangan Lainnya</span>
           </div>
         </div>
@@ -481,9 +506,11 @@
           }));
           const agendaEvents = (agendas || []).map(agenda => ({
             id: `agenda-${agenda.id}`,
-            title: 'Agenda',
+            title: agenda.place,
             start: `${agenda.date}T${agenda.time}`,
-            backgroundColor: '#F59E0B',
+            backgroundColor: '#92400E',
+            borderColor: '#78350F',
+            textColor: '#FFFFFF',
             extendedProps: {
               type: 'agenda',
               recordId: agenda.id,
@@ -504,10 +531,20 @@
           if (info.event.extendedProps.type === 'agenda') {
             const content = document.createElement('div');
             content.className = 'agenda-calendar-event';
+
             const text = document.createElement('div');
             text.className = 'agenda-calendar-event__text';
-            text.textContent = [info.timeText, info.event.title].filter(Boolean).join(' ');
-            content.append(marker, text);
+            text.textContent = `Waktu: ${info.event.extendedProps.time}`;
+
+            const place = document.createElement('div');
+            place.className = 'agenda-calendar-event__place';
+            place.textContent = `Tempat: ${info.event.extendedProps.place || '-'}`;
+
+            const description = document.createElement('div');
+            description.className = 'agenda-calendar-event__description';
+            description.textContent = info.event.extendedProps.description || 'Agenda';
+
+            content.append(text, place, description);
             return { domNodes: [content] };
           }
 
